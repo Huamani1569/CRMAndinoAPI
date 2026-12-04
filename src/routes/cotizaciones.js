@@ -5,6 +5,7 @@
 //   POST /api/cotizaciones/:id/envio       vendedor: enviar un borrador
 //   PUT  /api/cotizaciones/:id/respuesta   cliente: aceptar o rechazar (con motivo)
 //   PUT  /api/cotizaciones/:id/aprobacion  supervisor: aprobar u observar un descuento mayor a 10 %
+//   POST /api/cotizaciones/:id/pago        cliente: pagar con QR (Yape / Plin) la cotización aceptada
 const express = require('express');
 const { query } = require('../db');
 const { permitirRoles } = require('../middleware/auth');
@@ -43,7 +44,8 @@ function aDto(f) {
         vigenciaHasta: f.vigencia, diasParaVencer: f.estado === 'ENVIADA' ? f.dias_vencer : null,
         requiereAprobacion: f.descuento_n > DESCUENTO_MAX_VENDEDOR, aprobadaPor: f.aprobador_nombre,
         motivoRechazo: f.motivo_rechazo, comentarioRechazo: f.comentario_rechazo,
-        enviadaEn: f.enviada_en, respondidaEn: f.respondida_en, version: f.version, actualizadoEn: f.actualizado_en
+        enviadaEn: f.enviada_en, respondidaEn: f.respondida_en, version: f.version, actualizadoEn: f.actualizado_en,
+        pagadaEn: f.pagada_en, pagoCodigo: f.pago_codigo, pagoMetodo: f.pago_metodo
     };
 }
 
@@ -207,6 +209,31 @@ router.put('/:id/respuesta', permitirRoles(ROL_CLIENTE), (req, res, next) =>
         } else {
             throw new ErrorHttp(422, 'DECISION_INVALIDA', 'La decisión debe ser ACEPTAR o RECHAZAR.');
         }
+        return { status: 200, cuerpo: { dato: aDto(await buscar(c, cot.id)) } };
+    })
+);
+
+// ---------------------------------------------------------------- pago con QR del cliente (Semana 16)
+// El Portal muestra un QR con el monto; el cliente lo paga con Yape o Plin y confirma.
+// Es un pago SIMULADO (no hay pasarela real): se registra la fecha, el método y un código de operación.
+const METODOS_PAGO = ['YAPE', 'PLIN'];
+router.post('/:id/pago', permitirRoles(ROL_CLIENTE), (req, res, next) =>
+    ejecutarOperacion(req, res, next, 'cotizacion', 'PAGAR', async (c) => {
+        const r = await c.query(`${SELECT_COT} WHERE co.id = $1 AND ${DE_CLIENTE('$2')} FOR UPDATE OF co`, [req.params.id, req.usuario.clienteId]);
+        const cot = r.rows[0];
+        if (!cot || ['BORRADOR', 'PEND_APROBACION'].includes(cot.estado)) throw new ErrorHttp(404, 'NO_ENCONTRADO', 'Cotización no encontrada.');
+        if (cot.estado !== 'ACEPTADA') throw new ErrorHttp(409, 'NO_ACEPTADA', 'Primero acepta la cotización; luego podrás pagarla.', { actual: aDto(cot) });
+        if (cot.pagada_en) throw new ErrorHttp(409, 'YA_PAGADA', `Esta cotización ya fue pagada (operación ${cot.pago_codigo}).`, { actual: aDto(cot) });
+        const metodo = String(req.body.metodo || 'YAPE').toUpperCase();
+        if (!METODOS_PAGO.includes(metodo)) throw new ErrorHttp(422, 'METODO_INVALIDO', 'El método de pago debe ser YAPE o PLIN.');
+        const codigo = `PAG-${cot.numero.slice(-4)}-${Date.now().toString(36).toUpperCase().slice(-6)}`;
+        await c.query(`UPDATE cotizaciones SET pagada_en = now(), pago_codigo = $2, pago_metodo = $3, version = version + 1, actualizado_en = now()
+                       WHERE id = $1`, [cot.id, codigo, metodo]);
+        const monto = `S/ ${cot.total_n.toLocaleString('es-PE', { minimumFractionDigits: 2 })}`;
+        await notificar(c, [cot.vendedor_id, ...(await supervisores(c))], 'PAGO_RECIBIDO', 'Pago recibido',
+            `${cot.empresa} pagó ${cot.numero} por ${monto} con ${metodo} (${codigo})`, 'cotizacion', cot.id);
+        await notificar(c, await usuariosDeCliente(c, req.usuario.clienteId), 'PAGO_CONFIRMADO', 'Pago confirmado',
+            `Tu pago de ${monto} para ${cot.numero} fue registrado. Tu asesor coordinará la implementación.`, 'cotizacion', cot.id);
         return { status: 200, cuerpo: { dato: aDto(await buscar(c, cot.id)) } };
     })
 );

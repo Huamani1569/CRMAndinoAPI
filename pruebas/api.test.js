@@ -263,6 +263,32 @@ const login = async (correo, clave, app) => (await api('POST', '/api/auth/login'
     r = await api('POST', '/api/auth/google', { body: { idToken: 'token-falso' }, op: false });
     log(r.status === 401, 'Un token de Google falso se rechaza (401)');
 
+    console.log('\nCRUD de productos con foto y pago con QR (Semana 16)');
+    r = await api('POST', '/api/productos', { token: SUP, body: { codigo: 'bot-02', nombre: 'Chatbot premium', categoria: 'MODULO', precio: 1999.9, margenPct: 60, descripcion: 'Con IA' } });
+    log(r.status === 201 && r.body.dato.codigo === 'BOT-02' && r.body.dato.activo, 'El supervisor crea un producto (201)');
+    const prod = r.body.dato;
+    log((await api('POST', '/api/productos', { token: SUP, body: { codigo: 'BOT-02', nombre: 'Otro', categoria: 'MODULO', precio: 10 } })).status === 409, 'Código repetido → 409');
+    log((await api('POST', '/api/productos', { token: SUP, body: { codigo: 'X1', nombre: 'Malo', categoria: 'OTRA', precio: -1 } })).status === 422, 'Datos inválidos → 422');
+    log((await api('POST', '/api/productos', { token: VEN, body: { codigo: 'VEN-01', nombre: 'No', categoria: 'MODULO', precio: 1 } })).status === 403, 'El vendedor no puede crear productos (403)');
+    r = await api('PUT', `/api/productos/${prod.id}`, { token: SUP, body: { codigo: 'BOT-02', nombre: 'Chatbot premium IA', categoria: 'MODULO', precio: 2100, margenPct: 62 } });
+    log(r.status === 200 && r.body.dato.precio === 2100 && r.body.dato.nombre === 'Chatbot premium IA', 'El supervisor edita el producto');
+    const jpg = Buffer.from('/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=', 'base64');
+    r = await api('POST', `/api/productos/${prod.id}/foto`, { token: SUP, body: jpg, op: false, headers: { 'Content-Type': 'image/jpeg' } });
+    log(r.status === 200 && r.body.fotoUrl, 'Se sube la foto del producto');
+    r = await fetch(base + `/api/productos/${prod.id}/foto`, { headers: { Authorization: 'Bearer ' + CLI } });
+    log(r.status === 200 && r.headers.get('content-type') === 'image/jpeg', 'Cualquier app ve la foto del producto');
+    log((await api('GET', '/api/productos', { token: CLI })).body.datos.some(p => p.id === prod.id && p.tieneFoto), 'El catálogo del cliente muestra el producto nuevo con foto');
+    r = await api('DELETE', `/api/productos/${prod.id}`, { token: SUP });
+    log(r.status === 200 && r.body.dato.activo === false, 'Baja lógica del producto (activo = false)');
+    log(!(await api('GET', '/api/productos', { token: VEN })).body.datos.some(p => p.id === prod.id), 'El producto dado de baja ya no aparece en el catálogo');
+    log((await api('GET', '/api/productos?todos=1', { token: SUP })).body.datos.some(p => p.id === prod.id && !p.activo), 'El supervisor sí lo ve (para reactivarlo)');
+    log((await api('GET', '/api/productos', { token: CLI })).body.datos.some(p => p.codigo === 'CHAT-01'), 'Catálogo con el módulo Chatbot (venta cruzada)');
+
+    r = await api('POST', `/api/cotizaciones/${cot.id}/pago`, { token: CLI, body: { metodo: 'YAPE' } });
+    log(r.status === 200 && r.body.dato.pagadaEn && /^PAG-/.test(r.body.dato.pagoCodigo), 'El cliente paga con QR la cotización aceptada');
+    log((await api('POST', `/api/cotizaciones/${cot.id}/pago`, { token: CLI, body: { metodo: 'YAPE' } })).status === 409, 'No se paga dos veces (409)');
+    log((await api('GET', '/api/notificaciones', { token: VEN })).body.datos.some(n => n.tipo === 'PAGO_RECIBIDO'), 'El vendedor recibe la notificación del pago');
+
     console.log(`\n${fallas ? '✖' : '✔'} ${ok} pruebas correctas, ${fallas} con error`);
     srv.close();
     await db.obtenerPool().end();
