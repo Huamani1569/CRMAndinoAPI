@@ -1,47 +1,115 @@
 # CRM Andino Perú — API REST 🌐
 
-API REST compartida por las apps **CRM Andino Vendedor** y **CRM Andino Supervisor** (Evaluación Parcial – Semana 8).
-Node.js · Express · PostgreSQL (Neon) · JWT · bcrypt.
+API REST del **Proyecto Final · Caso 07 "CRM Andino Perú"** que usan las 3 apps (Portal del Cliente, Vendedor y Supervisor).
+**Node.js · Express · PostgreSQL en Neon · JWT · bcrypt · publicada en Render.**
 
+**Integrantes:** Jean Piero Huamani Rodriguez · Anghelina Porras Torres · **Docente:** Ing. Guillermo Eduardo Peña García
+Desarrollo de Aplicaciones Móviles · Universidad Continental · 2026-II
+
+| | |
+|---|---|
+| 🌍 **URL pública (Render)** | **https://crm-andino-api.onrender.com** |
+| ❤️ Salud | [`/api/salud`](https://crm-andino-api.onrender.com/api/salud) → `{"ok":true,"baseDatos":"conectada"}` |
+| 🧪 Postman | [`postman/CRM_Andino_API.postman_collection.json`](postman/CRM_Andino_API.postman_collection.json) |
+| ✅ Pruebas automáticas | `npm test` → 111 pruebas de los flujos completos |
+
+> El plan gratis de Render "duerme" el servidor tras 15 min sin uso: la primera petición tarda ~50 s.
+
+## Arquitectura del sistema
+```mermaid
+flowchart LR
+    subgraph Celular["📱 Apps Android (Kotlin · Compose · Material 3 · MVVM)"]
+        P["Portal del Cliente"]
+        V["App Vendedor<br/>(empleado)"]
+        S["App Supervisor<br/>(administrador / agente)"]
+    end
+    subgraph Local["En cada app"]
+        R[("Room / SQLite<br/>caché + cola offline")]
+        W["WorkManager<br/>SyncWorker"]
+    end
+    API["🌐 API REST Node + Express<br/>JWT · roles · reglas de estado<br/>Render: crm-andino-api.onrender.com"]
+    DB[("🐘 PostgreSQL en Neon")]
+    ML["🤖 ML (JS): lead scoring, churn,<br/>valor RFM, Apriori · reentrena 1 vez al día"]
+    G["Google Identity<br/>(login externo)"]
+    P & V & S <--> R
+    R <--> W
+    W -- "HTTPS + JWT + X-Operacion-UUID" --> API
+    P & V & S -- "HTTPS + JWT" --> API
+    API <--> DB
+    API --> ML --> DB
+    P -. "ID token" .-> G -. "verificación" .-> API
 ```
-App Vendedor  ┐
-              ├──► API REST (esta carpeta) ──► PostgreSQL en Neon (base remota)
-App Supervisor┘
-```
-Las apps **nunca** se conectan directo a la base de datos: todo pasa por esta API.
 
-## Puesta en marcha
-1. Instalar **Node.js LTS** (https://nodejs.org) → verificar con `node -v`.
-2. Copiar `.env.example` como `.env` y pegar en `DATABASE_URL` el *connection string* de Neon.
-3. Instalar dependencias: `npm install`
-4. Crear tablas y datos de prueba en Neon: `npm run init-db` *(borra y recarga los datos de demo)*
-5. Iniciar la API: `npm start` → abre http://localhost:3000/api/salud
+**Flujo de un pedido (el que se muestra en la demo):**
+1. **Portal (cliente)** → pide una cotización eligiendo módulos del catálogo (lead canal PORTAL).
+2. **API** → crea el lead y lo asigna al vendedor de la cuenta o del territorio con menos carga.
+3. **Vendedor** → sincroniza, contacta, registra la visita con GPS y envía la cotización (si el descuento > 10 % pasa por el supervisor).
+4. **Supervisor** → aprueba el descuento; ve el embudo, los clientes en riesgo y el catálogo (CRUD de productos con foto).
+5. **Portal** → el cliente acepta la cotización y **paga con QR** (Yape / Plin, simulado) → el lead queda **GANADO** y el pedido **listo**.
+6. **Vendedor y supervisor** reciben la notificación "Pago recibido".
 
-Desde el **emulador** de Android la API se llama `http://10.0.2.2:3000/`.
+## Los 4 repositorios
+| Repositorio | Contenido |
+|---|---|
+| [CRMAndinoPortal](https://github.com/Huamani1569/CRMAndinoPortal) | App del cliente |
+| [crmandinovendedors8](https://github.com/Huamani1569/crmandinovendedors8) | App del vendedor (empleado) |
+| [crmandinosupervisors8](https://github.com/Huamani1569/crmandinosupervisors8) | App del supervisor (administrador) y agente |
+| [CRMAndinoAPI](https://github.com/Huamani1569/CRMAndinoAPI) | API REST Node + Neon, publicada en Render |
+
+
+## Requisitos de la rúbrica
+| Criterio | Cómo se cumple | Dónde |
+|---|---|---|
+| **JWT** | `POST /api/auth/login` y `/api/auth/google` devuelven un token firmado (vence en 30 días); todas las rutas lo exigen | `src/routes/auth.js`, `src/middleware/auth.js` |
+| **Roles** | `cliente`, `vendedor`, `supervisor`, `agente`; `permitirRoles(...)` responde **403** | `src/middleware/auth.js`, cada `src/routes/*.js` |
+| **Reglas de estado** | Lead: NUEVO → CONTACTADO → CALIFICADO → COTIZADO → GANADO/PERDIDO. Cotización: BORRADOR → PEND_APROBACION → ENVIADA → ACEPTADA (→ pagada) / RECHAZADA / VENCIDA (15 días). Descuento > 10 % solo con aprobación. No se acepta ni paga dos veces (**409**) | `src/routes/leads.js`, `src/routes/cotizaciones.js`, `db/migraciones/*.sql` (CHECK) |
+| **Publicada en Render** | Web Service `crm-andino-api` (Node, `npm install` / `npm start`), variables `DATABASE_URL`, `JWT_SECRET`, `GOOGLE_CLIENT_IDS` | panel de Render |
+| **Neon** | PostgreSQL con SSL; migraciones `001`–`006` se aplican solas al iniciar | `src/db.js`, `src/migraciones.js` |
+| **Postman** | Colección con login por rol (guarda los tokens), CRUD de productos, flujo del pedido, pago, analítica y pruebas de 401/403 | `postman/` |
+| **Sin claves** | `.env` está en `.gitignore`; solo existe `.env.example` | `.gitignore` |
+
+## Endpoints principales
+| Método | Ruta | Rol |
+|---|---|---|
+| POST | `/api/auth/login` · `/api/auth/google` | público |
+| POST | `/api/portal/registro` | público (cliente nuevo) |
+| GET/POST | `/api/portal/solicitudes-cotizacion` | cliente (pedido desde el Portal) |
+| GET | `/api/productos` | todos (catálogo) |
+| POST · PUT · DELETE | `/api/productos[/:id]` | **supervisor** (CRUD; DELETE = baja lógica) |
+| GET · POST | `/api/productos/:id/foto` | ver: todos · subir: supervisor |
+| GET/POST/PUT | `/api/leads[/:id]` | vendedor (sus leads) · supervisor (todos) |
+| POST | `/api/cotizaciones` · `/:id/envio` | vendedor |
+| PUT | `/api/cotizaciones/:id/aprobacion` | supervisor (descuento > 10 %) |
+| PUT | `/api/cotizaciones/:id/respuesta` | cliente (aceptar / rechazar) |
+| POST | `/api/cotizaciones/:id/pago` | cliente (**pago QR** Yape/Plin, simulado) |
+| GET/POST/PUT | `/api/servicio/solicitudes[...]` | cliente · agente · supervisor |
+| GET | `/api/analitica/*` · `/api/clientes` | supervisor |
+| GET | `/api/salud` | público |
+
+## Cómo ejecutarlo
+**En la nube (Render):** New → Web Service → este repositorio → Build `npm install` → Start `npm start` → plan Free → agregar las 3 variables de entorno → Deploy.
+
+**En la laptop:**
+1. Node.js 18+ → `npm install`
+2. Copiar `.env.example` como `.env` y completar `DATABASE_URL` (Neon), `JWT_SECRET` y `GOOGLE_CLIENT_IDS`.
+3. `npm start` → http://localhost:3000/api/salud (desde el emulador: `http://10.0.2.2:3000/`).
+4. Pruebas: `DATABASE_URL_PRUEBAS=postgres://...base-de-pruebas npm test`.
+5. Postman: *Import* → la colección → *Run collection*.
 
 ## Cuentas de prueba
-| Rol | Correo | Contraseña | App |
+| Rol | Correo | Clave | App |
 |---|---|---|---|
-| Vendedor (`cliente`) | carlos@crmandino.pe | vendedor123 | Vendedor (30 leads) |
-| Vendedor (`cliente`) | lucia@crmandino.pe | vendedor123 | Vendedor |
-| Supervisor (`administrador`) | supervisor@crmandino.pe | super123 | Supervisor |
+| Cliente | rosa@ferreteriaeltambo.pe | cliente123 | Portal |
+| Vendedor | carlos@crmandino.pe | vendedor123 | Vendedor |
+| Supervisor (administrador) | supervisor@crmandino.pe | super123 | Supervisor |
+| Agente de servicio | sofia@crmandino.pe | agente123 | Supervisor |
 
-## Endpoints
-| Método | Ruta | Vendedor | Supervisor |
-|---|---|---|---|
-| POST | `/api/auth/login` | ✔ | ✔ |
-| GET | `/api/leads` · `/api/leads/{id}` | solo sus leads | todos |
-| POST | `/api/leads` | ✔ (lead propio) | ✖ 403 |
-| PUT | `/api/leads/{id}` | sus leads, sin reasignar | editar y **reasignar** |
-| DELETE | `/api/leads/{id}` | ✖ 403 | ✔ (borrado lógico) |
-| GET | `/api/interacciones` · `/{id}` | de sus leads | todas (consulta) |
-| POST/PUT/DELETE | `/api/interacciones[/{id}]` | ✔ | ✖ 403 |
-| GET | `/api/tareas` · `/{id}` | de sus leads | todas (RF07) |
-| POST/PUT/DELETE | `/api/tareas[/{id}]` | ✔ | ✖ 403 |
-| GET | `/api/usuarios/vendedores` | ✖ | ✔ |
-| GET | `/api/salud` | público | público |
-| GET | `/api/dev/estado` · `/api/dev/falla?activar=1\|0` | demo | demo |
+*Son cuentas de prueba de la base de demostración, no claves reales.*
 
+
+---
+
+## Detalle técnico
 ## Sincronización segura
 - **Sin duplicados:** cada escritura trae la cabecera `X-Operacion-UUID`. Si llega dos veces, el servidor devuelve la respuesta guardada en `operaciones_procesadas` y **no** vuelve a ejecutarla (`"duplicada": true`). Además cada registro tiene su propio `uuid` único.
 - **Conflictos:** cada registro tiene `version`. El `PUT`/`DELETE` envía la versión que conocía la app; si en el servidor ya cambió → **409 `CONFLICTO_VERSION`** con la versión actual (`actual`). También: **409 `REASIGNADO`** (el lead ya es de otro vendedor) y **409 `ELIMINADO`**.
