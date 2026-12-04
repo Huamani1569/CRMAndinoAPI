@@ -57,6 +57,19 @@ flowchart LR
 | [CRMAndinoAPI](https://github.com/Huamani1569/CRMAndinoAPI) | API REST Node + Neon, publicada en Render |
 
 
+
+## Opcional de la rúbrica: 3 años de datos, ML y Power BI
+| Qué | Dónde |
+|---|---|
+| **3 años de datos de prueba** (dic-2023 → dic-2026, ficticios): ~1 300 leads, 270 clientes, 1 800 tickets | `db/migraciones/004_historial_simulado.sql` + `007_historial_3_anios.sql` (generados con `scripts/generar_historial*.py`) |
+| **ML-05 · Segmentación K-means** (RFM: recencia, frecuencia, monto) → 4 grupos: ALTO_VALOR, FRECUENTE, OCASIONAL, EN_RIESGO | `src/segmentacion.js` (ETL nocturno: se recalcula cada 24 h y guarda en la tabla `segmentos_cliente`) |
+| **Notebook de Colab** con el mismo análisis en Python (scikit-learn): codo, silueta, gráficos, venta cruzada y 97,9 % de coincidencia con la API | [`notebooks/segmentacion_kmeans.ipynb`](notebooks/segmentacion_kmeans.ipynb) · [versión HTML](notebooks/segmentacion_kmeans.html) |
+| **Venta cruzada por cliente**: módulo sugerido (Chatbot, Página web…) y descuento según el segmento | columnas `modulo_sugerido`, `descuento_sugerido` de `segmentos_cliente` |
+| **Datos para Power BI** (CSV de solo lectura, sin correos ni teléfonos) | `GET /api/bi/ventas.csv` · `clientes.csv` · `tickets.csv` · `leads.csv` |
+| **Reporte de Power BI** conectado a la API en Render (Obtener datos → Web) | `CRM_Andino_PowerBI.pbix` (en la carpeta de entrega) |
+
+Los 5 modelos de ML: ML-01 lead scoring (regresión logística), ML-02 churn (regresión logística), ML-03 valor RFM + CLTV, ML-04 Apriori (venta cruzada) y **ML-05 K-means** (segmentación).
+
 ## Requisitos de la rúbrica
 | Criterio | Cómo se cumple | Dónde |
 |---|---|---|
