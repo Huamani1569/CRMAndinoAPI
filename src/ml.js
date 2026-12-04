@@ -240,7 +240,8 @@ async function entrenarTodo() {
     const clientes = await entrenarClientes();
     const apriori = await entrenarApriori();
     const leads = await entrenarLeadScoring();
-    return { leadScoring: leads, churn: clientes, apriori, segundos: round((Date.now() - inicio) / 1000, 1) };
+    const segmentos = await require('./segmentacion').segmentarClientes();   // ML-05 K-means (ETL nocturno)
+    return { leadScoring: leads, churn: clientes, apriori, segmentos, segundos: round((Date.now() - inicio) / 1000, 1) };
 }
 
 module.exports = { entrenarTodo, puntuarLead, auc, entrenarLogistica, predecir };

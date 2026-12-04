@@ -65,6 +65,7 @@ function crearApp() {
     app.use('/api/usuarios', requiereSesion, require('./routes/usuarios'));
 
     // Proyecto Final (Semanas 12 a 14)
+    app.use('/api/bi', require('./routes/bi'));                    // Power BI y Colab: CSV de solo lectura
     app.use('/api/portal', require('./routes/portal'));            // el registro no pide sesión; el resto sí (dentro del router)
     app.use('/api/productos', requiereSesion, require('./routes/productos'));
     app.use('/api/cotizaciones', requiereSesion, require('./routes/cotizaciones'));

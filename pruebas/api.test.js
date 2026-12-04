@@ -223,7 +223,7 @@ const login = async (correo, clave, app) => (await api('POST', '/api/auth/login'
     const rent = (await api('GET', '/api/analitica/clientes-rentables', { token: SUP })).body;
     log(rent.top.length === 10 && rent.segmentos.length > 0, 'Top 10 de clientes rentables y segmentos (RF-S12)');
     log((await api('GET', '/api/analitica/servicio', { token: SUP })).body.sla.length === 2, 'SLA y mapa de calor de solicitudes');
-    log((await api('GET', '/api/analitica/modelos', { token: SUP })).body.datos.length === 4, 'Los 4 modelos de ML con sus métricas');
+    log((await api('GET', '/api/analitica/modelos', { token: SUP })).body.datos.length === 5, 'Los 5 modelos de ML con sus métricas (incluye K-means)');
     log((await api('GET', '/api/analitica/resumen', { token: VEN })).status === 403, 'Un vendedor no ve la analítica (403)');
 
     const cRiesgo = riesgo.datos[0];
@@ -283,6 +283,21 @@ const login = async (correo, clave, app) => (await api('POST', '/api/auth/login'
     log(!(await api('GET', '/api/productos', { token: VEN })).body.datos.some(p => p.id === prod.id), 'El producto dado de baja ya no aparece en el catálogo');
     log((await api('GET', '/api/productos?todos=1', { token: SUP })).body.datos.some(p => p.id === prod.id && !p.activo), 'El supervisor sí lo ve (para reactivarlo)');
     log((await api('GET', '/api/productos', { token: CLI })).body.datos.some(p => p.codigo === 'CHAT-01'), 'Catálogo con el módulo Chatbot (venta cruzada)');
+
+    console.log('\nOpcional: 3 años de datos, K-means y datos para Power BI');
+    r = await fetch(base + '/api/bi/ventas.csv');
+    const csv = await r.text();
+    const anios = new Set(csv.split('\r\n').slice(1).map(f => f.split(',')[1]).filter(Boolean));
+    log(r.status === 200 && anios.has('2024') && anios.has('2025') && anios.has('2026'), `Ventas para Power BI con 3 años (${[...anios].sort().join(', ')})`);
+    for (const t of ['clientes', 'tickets', 'leads']) log((await fetch(base + `/api/bi/${t}.csv`)).status === 200, `CSV ${t} disponible`);
+    r = await api('GET', '/api/analitica/modelos', { token: SUP });
+    const km = r.body.datos.find(m => m.nombre === 'KMEANS');
+    log(km && km.metricas.k === 4 && Object.keys(km.metricas.grupos).length === 4, 'Modelo K-means entrenado con 4 segmentos');
+    const cliCsv = await (await fetch(base + '/api/bi/clientes.csv')).text();
+    log(/ALTO_VALOR/.test(cliCsv) && /EN_RIESGO/.test(cliCsv) && /CHAT-01|WEB-01/.test(cliCsv), 'Cada cliente tiene segmento y módulo sugerido (venta cruzada)');
+    r = await api('POST', '/api/bi/segmentos', { token: SUP, op: false, body: { segmentos: [{ clienteId: 1, segmento: 'ALTO_VALOR', cluster: 0, recencia: 10, frecuencia: 5, monto: 20000 }] } });
+    log(r.status === 200 && r.body.guardados === 1, 'Colab puede guardar su segmentación (supervisor)');
+    log((await api('POST', '/api/bi/segmentos', { token: VEN, op: false, body: { segmentos: [] } })).status === 403, 'Un vendedor no puede escribir segmentos (403)');
 
     r = await api('POST', `/api/cotizaciones/${cot.id}/pago`, { token: CLI, body: { metodo: 'YAPE' } });
     log(r.status === 200 && r.body.dato.pagadaEn && /^PAG-/.test(r.body.dato.pagoCodigo), 'El cliente paga con QR la cotización aceptada');
