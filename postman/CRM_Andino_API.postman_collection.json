@@ -32,6 +32,10 @@
     {
       "key": "cotizacionId",
       "value": ""
+    },
+    {
+      "key": "codigoDemo",
+      "value": ""
     }
   ],
   "item": [
@@ -378,7 +382,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"codigo\": \"DEMO-01\",\n  \"nombre\": \"Módulo de reservas\",\n  \"categoria\": \"MODULO\",\n  \"precio\": 1290,\n  \"margenPct\": 55,\n  \"descripcion\": \"Reservas en línea\"\n}"
+              "raw": "{\n  \"codigo\": \"DEMO-{{$randomInt}}\",\n  \"nombre\": \"Módulo de reservas\",\n  \"categoria\": \"MODULO\",\n  \"precio\": 1290,\n  \"margenPct\": 55,\n  \"descripcion\": \"Reservas en línea\"\n}"
             }
           },
           "event": [
@@ -387,8 +391,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Creado (201) o ya existía (409)', () => pm.expect(pm.response.code).to.be.oneOf([201,409]));",
-                  "if (pm.response.code === 201) pm.collectionVariables.set('productoId', pm.response.json().dato.id);"
+                  "pm.test('Creado (201)', () => pm.response.to.have.status(201));",
+                  "const d = pm.response.json().dato; pm.collectionVariables.set('productoId', d.id); pm.collectionVariables.set('codigoDemo', d.codigo);"
                 ]
               }
             }
@@ -426,7 +430,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"codigo\": \"DEMO-01\",\n  \"nombre\": \"Módulo de reservas y citas\",\n  \"categoria\": \"MODULO\",\n  \"precio\": 1390,\n  \"margenPct\": 56,\n  \"activo\": true\n}"
+              "raw": "{\n  \"codigo\": \"{{codigoDemo}}\",\n  \"nombre\": \"Módulo de reservas y citas\",\n  \"categoria\": \"MODULO\",\n  \"precio\": 1390,\n  \"margenPct\": 56,\n  \"activo\": true\n}"
             }
           },
           "event": [

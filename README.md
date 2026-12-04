@@ -68,6 +68,8 @@ flowchart LR
 | **Datos para Power BI** (CSV de solo lectura, sin correos ni teléfonos) | `GET /api/bi/ventas.csv` · `clientes.csv` · `tickets.csv` · `leads.csv` |
 | **Reporte de Power BI** conectado a la API en Render (Obtener datos → Web) | `CRM_Andino_PowerBI.pbix` (en la carpeta de entrega) |
 
+<img src="docs/powerbi/PowerBI_pagina1_tablero.jpg" width="49%"> <img src="docs/powerbi/PowerBI_pagina2_segmentos.jpg" width="49%">
+
 Los 5 modelos de ML: ML-01 lead scoring (regresión logística), ML-02 churn (regresión logística), ML-03 valor RFM + CLTV, ML-04 Apriori (venta cruzada) y **ML-05 K-means** (segmentación).
 
 ## Requisitos de la rúbrica
