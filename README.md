@@ -52,8 +52,8 @@ flowchart LR
 | Repositorio | Contenido |
 |---|---|
 | [CRMAndinoPortal](https://github.com/Huamani1569/CRMAndinoPortal) | App del cliente |
-| [crmandinovendedors8](https://github.com/Huamani1569/crmandinovendedors8) | App del vendedor (empleado) |
-| [crmandinosupervisors8](https://github.com/Huamani1569/crmandinosupervisors8) | App del supervisor (administrador) y agente |
+| [CRMAndinoVendedorS8](https://github.com/Huamani1569/CRMAndinoVendedorS8) | App del vendedor (empleado) |
+| [CRMAndinoSupervisorS8](https://github.com/Huamani1569/CRMAndinoSupervisorS8) | App del supervisor (administrador) y agente |
 | [CRMAndinoAPI](https://github.com/Huamani1569/CRMAndinoAPI) | API REST Node + Neon, publicada en Render |
 
 
